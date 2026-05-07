@@ -9,15 +9,33 @@
  */
 
 export default {
-    async fetch(request, env) {
-        const url = new URL(request.url);
-        const key = url.pathname.slice(1);
-        const object = await env.MY_BUCKET.get(key);
+	async fetch(request, env) {
+		try {
+			const url = new URL(request.url);
+			const key = url.pathname.slice(1);
 
-        if (!object) return new Response("Object Not Found", { status: 404 });
+			if (!env.MY_BUCKET) {
+				return new Response("Error: R2 Bucket binding 'MY_BUCKET' belum dipasang di Settings.", { status: 500 });
+			}
 
-        return new Response(object.body, {
-            headers: { "Content-Type": object.httpMetadata.contentType || "image/webp" }
-        });
-    }
+			const object = await env.MY_BUCKET.get(key);
+
+			if (object === null) {
+				return new Response("Object Not Found", { status: 404 });
+			}
+
+			const headers = new Headers();
+			object.writeHttpMetadata(headers);
+			headers.set("etag", object.httpEtag);
+
+			headers.set("Cache-Control", "public, max-age=31536000");
+
+			return new Response(object.body, {
+				headers,
+			});
+		} catch (e) {
+			return new Response(e.stack || e.message, { status: 500 });
+		}
+	}
 };
+
